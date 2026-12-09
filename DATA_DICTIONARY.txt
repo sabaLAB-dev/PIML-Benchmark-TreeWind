@@ -1,0 +1,99 @@
+================================================================================
+PHYSICS-INFORMED MACHINE LEARNING (PIML) TREE-WIND BENCHMARK
+DATA DICTIONARY & CODEBOOK (55 COLUMNS)
+================================================================================
+Dataset File    : tree_wind_dataset.csv
+Dimensions      : 2,000 records x 55 columns
+Generator Script: make_dataset_v1_backup.py
+Sampling Design : 9-dimensional Latin Hypercube Sampling (LHS), RNG Seed = 20261118
+Target Balance  : 1,353 safe | 428 stem break | 219 overturn
+Data Split Tag  : 1,500 synthetic (75%) | 500 field-like (25%)
+Repository      : https://github.com/maryam-haidari/piml-tree-wind-benchmark
+================================================================================
+
+[A] IMPORTANT MODELING & BENCHMARK NOTES
+--------------------------------------------------------------------------------
+1. Observational Noise:
+   Multiplicative Gaussian perturbation x_obs = x * (1 + noise_level * N(0,1))
+   with noise_level in [0.00, 0.08] is applied to 7 observed features:
+   H_m, D_m, crown_area_m2, root_depth_z_m, root_radius_R_m, U_mean_ms, and M_res_kNm.
+   All failure states, mechanical derivatives, and deterministic limits (U_crit, U_break)
+   are calculated from pristine (pre-noise) states.
+
+2. Critical Speeds & Damage Label:
+   - U_crit_ms: Critical gust-equivalent overturning speed for the root plate.
+   - U_break   : Critical gust-equivalent stem breakage speed (evaluated internally).
+   - damage_mode: Assigned as 'overturn' (if U_crit <= U_break) or 'stem break'
+     when peak gust U_gust_ms >= min(U_crit, U_break); otherwise assigned 'safe'.
+
+3. Reference Safety Factor:
+   - safety_factor is evaluated against a fixed reference gust wind demand
+     derived from U_ref = 30 m/s: SF = clip(M_res / M_wind(U_ref), 0, 10000).
+
+4. Passive Material Features:
+   - E_wood_GPa and soil_stiffness_MPa are recorded from generative distributions
+     to support future dynamic and finite-element benchmarks; they are inactive in
+     the current quasi-static rigid-body limit equilibrium equations.
+
+================================================================================
+[B] DETAILED 55-COLUMN SPECIFICATION
+================================================================================
+
+#   Column Name             Type     Unit      Description & Mechanical Formulation
+--------------------------------------------------------------------------------
+01. tree_id                 int      -         Unique integer sample identifier [1, 2000].
+02. species                 str      -         Botanical species name (8 taxa implemented).
+03. species_group           str      -         Root architecture typology (plate, deep, intermediate).
+04. soil_type               str      -         Soil classification (sand, sandy loam, loam, clay loam, peat).
+05. data_source             str      -         Data regime tag: 'synthetic' (75%) or 'field-like' (25%).
+06. age_yr                  float    years     Tree biological age drawn via log-uniform LHS [5, 150].
+07. H_m                     float    m         Tree total height (noisy observation: H_obs).
+08. D_m                     float    m         Stem diameter at breast height (noisy observation: D_obs).
+09. crown_area_m2           float    m^2       Frontal crown surface area (noisy observation: Ac_obs).
+10. crown_centre_h_m        float    m         Height of crown aerodynamic drag center (hc = 0.62 * H).
+11. slenderness_HD          float    m/m       Stem slenderness ratio evaluated as H_obs / D_obs.
+12. wood_density            float    kg/m^3    Dry wood density rho_w sampled in [350, 900].
+13. E_wood_GPa              float    GPa       Wood Young's elastic modulus (passive feature) [5, 15].
+14. sigma_bend_MPa          float    MPa       Nominal wood modulus of rupture / bending MOR [40, 120].
+15. root_depth_z_m          float    m         Depth of rotational shear plate (noisy observation: z_obs).
+16. root_radius_R_m         float    m         Mean horizontal root plate radius (noisy: R_obs).
+17. alpha_z_over_R          float    -         Root anchorage aspect ratio alpha = z / R (clean).
+18. root_plate_diam_m       float    m         Structural root plate diameter (2 * R, clean).
+19. root_volume_m3          float    m^3       Paraboloidal root-soil plate volume V = 0.5 * pi * R^2 * z.
+20. root_area_ratio         float    -         Root-area reinforcement ratio r_A(age) = 2e-4 + 6e-4*(1 - exp(-age/30)).
+21. cohesion_kPa            float    kPa       Soil effective shear cohesion c_soil [5, 50].
+22. friction_deg            float    degrees   Soil internal friction angle phi [20, 42].
+23. soil_density            float    kg/m^3    Soil wet bulk density rho_s [1200, 2000].
+24. soil_stiffness_MPa      float    MPa       Subgrade reaction modulus (passive feature) [5, 50].
+25. U_mean_ms               float    m/s       Mean wind speed at canopy height (noisy observation: U_obs).
+26. turbulence_Iu           float    -         Streamwise turbulence intensity Iu [0.10, 0.30].
+27. gust_factor             float    -         Turbulent peak gust factor G = 1 + 3.5 * Iu.
+28. U_gust_ms               float    m/s       Peak aerodynamic gust velocity U_gust = U_clean * G.
+29. Cd                      float    -         Canopy bulk aerodynamic drag coefficient [0.25, 0.60].
+30. stem_mass_kg            float    kg        Stem self-mass: 0.35 * rho_w * (pi/4) * D^2 * H.
+31. tree_mass_kg            float    kg        Total aboveground mass: stem_mass + 0.08 * stem_mass.
+32. plate_soil_mass_kg      float    kg        Soil mass within hinge bulb: 0.50 * rho_s * V.
+33. total_mass_kg           float    kg        Total system mass: tree_mass + plate_soil_mass.
+34. M_wind_kNm              float    kNm       Aerodynamic overturning moment demand (clean U_gust).
+35. M_weight_kNm            float    kNm       Gravity restoring moment: (m_tree + 0.15*m_plate_soil)*g*R.
+36. M_shear_kNm             float    kNm       Mohr-Coulomb peripheral shear resisting moment.
+37. M_root_reinf_kNm        float    kNm       Tensile root-fiber tensile reinforcement resisting moment.
+38. M_res_rigid_kNm         float    kNm       Unweathered rigid root resistance: M_weight + M_shear + M_root.
+39. health_factor           float    -         Biological logistic vitality retention factor phi_health.
+40. M_res_kNm               float    kNm       Observed anchorage capacity (M_res_obs = M_res_clean + noise).
+41. safety_factor           float    -         Anchorage safety factor under reference wind (U_ref = 30 m/s).
+42. U_crit_ms               float    m/s       Critical mean wind speed for root plate overturning.
+43. stem_stress_MPa         float    MPa       Extreme outer-fiber stem bending stress sigma_base = M_wind / Zs.
+44. utilization             float    -         Anchorage moment demand-to-capacity ratio M_wind / M_res.
+45. damage_mode             str      -         Failure outcome classification: 'safe', 'stem break', 'overturn'.
+46. dH_dt_m_per_yr          float    m/yr      Analytical first derivative of tree height: dH/dt.
+47. dD_dt_m_per_yr          float    m/yr      Analytical first derivative of stem diameter: dD/dt.
+48. dAc_dt_m2_per_yr        float    m^2/yr    Analytical first derivative of crown frontal area: dAc/dt.
+49. dR_dt_m_per_yr          float    m/yr      Analytical first derivative of root plate radius: dR/dt.
+50. dz_dt_m_per_yr          float    m/yr      Analytical first derivative of root plate depth: dz/dt.
+51. dphi_dt_per_yr          float    1/yr      Rate of biological vitality decay: d(phi_health)/dt.
+52. noise_level             float    -         Assigned relative Gaussian noise std-dev parameter [0, 0.08].
+53. Hmax_m                  float    m         Species-specific asymptotic height ceiling [18, 40].
+54. tau_H_yr                float    years     Growth time constant / characteristic timescale [25, 60].
+55. k_alloc                 float    -         Horizontal root biomass allocation multiplier [0.5, 1.5].
+================================================================================
